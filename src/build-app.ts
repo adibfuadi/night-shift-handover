@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { extname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import fastifyStatic from "@fastify/static";
-import Fastify, { type FastifyError, type FastifyServerOptions } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyError, type FastifyServerOptions } from "fastify";
 import { buildHandover } from "./handover.ts";
 import { handoverRequestSchema, type HandoverResponse } from "./schema.ts";
 
@@ -11,6 +11,27 @@ const WEB_DIR = fileURLToPath(new URL("../public", import.meta.url));
 // Literal paths, so a serverless bundler can see that these files are needed.
 const readEvents = () => readFileSync(new URL("../data/events.json", import.meta.url), "utf8");
 const readProse = () => readFileSync(new URL("../data/night-logs.md", import.meta.url), "utf8");
+
+const CONTENT_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+};
+
+/**
+ * Serves the built page from a fixed list of files, so no request path ever reaches the disk.
+ * @fastify/static 11 is not used because it crashes on Vercel, and older versions have advisories.
+ */
+function serveWeb(app: FastifyInstance) {
+  if (!existsSync(WEB_DIR)) return;
+  for (const name of readdirSync(WEB_DIR, { recursive: true, encoding: "utf8" })) {
+    const type = CONTENT_TYPES[extname(name)];
+    if (!type) continue;
+    const content = readFileSync(join(WEB_DIR, name));
+    const url = name === "index.html" ? "/" : `/${name.split(sep).join("/")}`;
+    app.get(url, (_request, reply) => reply.type(type).send(content));
+  }
+}
 
 export function buildApp(logger: FastifyServerOptions["logger"] = true) {
   const app = Fastify({ logger, bodyLimit: BODY_LIMIT_BYTES, genReqId: () => randomUUID() });
@@ -34,7 +55,7 @@ export function buildApp(logger: FastifyServerOptions["logger"] = true) {
     return { hotel, events, proseText: readProse() };
   });
 
-  if (existsSync(WEB_DIR)) app.register(fastifyStatic, { root: WEB_DIR });
+  serveWeb(app);
 
   app.post("/handover", async (request, reply) => {
     const parsed = handoverRequestSchema.safeParse(request.body);

@@ -27,11 +27,12 @@ npm run typecheck
 
 Not deployed yet. The browser and API URLs will be listed here.
 
-The repo is ready for Vercel: import it and deploy with the settings in `vercel.json`. No environment variables are needed. Three details keep that build working:
+The repo is ready for Vercel: import it and deploy with the settings in `vercel.json`. No environment variables are needed. Four details keep that build working:
 
 - `src/server.ts` must import `fastify` directly, or Vercel does not recognise it as the entry point.
 - TypeScript stays on version 6. Vercel's build failed with version 7.1.2.
 - `rewriteRelativeImportExtensions` must stay on, or the deployed server cannot load its own files.
+- Vercel rejects CommonJS packages that `require()` an ES module. Before adding a server package, test with `node --no-experimental-require-module src/server.ts`.
 
 ## Generate a handover
 
