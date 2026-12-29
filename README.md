@@ -25,11 +25,13 @@ npm run typecheck
 
 ## Deployed version
 
-Not deployed yet. The browser and API URLs will be listed here.
+- **Browser:** <https://night-shift-handover-seven.vercel.app>
+- **API:** `POST https://night-shift-handover-seven.vercel.app/handover`
 
-The repo is ready for Vercel: import it and deploy with the settings in `vercel.json`. No environment variables are needed. Four details keep that build working:
+Vercel deploys every push to `main`, using `vercel.json`. No environment variables are needed. Five details keep that build working:
 
 - `src/server.ts` must import `fastify` directly, or Vercel does not recognise it as the entry point.
+- `src/server.ts` calls `listen({ port })` without `await` or `host`. With both, the deployed server never answered.
 - TypeScript stays on version 6. Vercel's build failed with version 7.1.2.
 - `rewriteRelativeImportExtensions` must stay on, or the deployed server cannot load its own files.
 - Vercel rejects CommonJS packages that `require()` an ES module. Before adding a server package, test with `node --no-experimental-require-module src/server.ts`.
@@ -39,7 +41,7 @@ The repo is ready for Vercel: import it and deploy with the settings in `vercel.
 `GET /sample` returns the supplied data. This adds the date and requests the 30 May handover:
 
 ```bash
-URL=http://localhost:3000
+URL=https://night-shift-handover-seven.vercel.app   # or http://localhost:3000
 curl -s $URL/sample > feed.json
 node -e 'const f = require("./feed.json"); f.morningDate = "2026-05-30"; console.log(JSON.stringify(f))' > request.json
 curl -s $URL/handover -H 'content-type: application/json' -d @request.json
