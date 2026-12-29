@@ -38,24 +38,26 @@ Vercel deploys every push to `main`, using `vercel.json`. No environment variabl
 
 ## Generate a handover
 
-`GET /sample` returns the supplied data. This adds the date and requests the 30 May handover:
+Copy and run this as is:
+
+```bash
+curl -s https://night-shift-handover-seven.vercel.app/handover \
+  -H 'content-type: application/json' \
+  -d '{
+    "hotel": { "id": "demo", "name": "Demo Hotel", "timezone": "+08:00" },
+    "events": [],
+    "proseText": "## Night of Tue 9 June → morning Wed 10 June\n\n- Room 402 aircon stopped working.",
+    "morningDate": "2026-06-10"
+  }'
+```
+
+For the supplied data, `GET /sample` returns the feed. This adds the date and requests the 30 May handover:
 
 ```bash
 URL=https://night-shift-handover-seven.vercel.app   # or http://localhost:3000
 curl -s $URL/sample > feed.json
 node -e 'const f = require("./feed.json"); f.morningDate = "2026-05-30"; console.log(JSON.stringify(f))' > request.json
 curl -s $URL/handover -H 'content-type: application/json' -d @request.json
-```
-
-To use other data, send the same shape:
-
-```bash
-curl -s $URL/handover -H 'content-type: application/json' -d '{
-  "hotel": { "id": "demo", "name": "Demo Hotel", "timezone": "+08:00" },
-  "events": [],
-  "proseText": "## Night of Tue 9 June → morning Wed 10 June\n\n- Room 402 aircon stopped working.",
-  "morningDate": "2026-06-10"
-}'
 ```
 
 ## API
