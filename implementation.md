@@ -1,6 +1,18 @@
 # Rencana Implementasi: Night-Shift Handover
 
-Status: **sedang dikerjakan**, mengikuti urutan di bagian 8. Sumber: `BRIEF.md`, `data/events.json`, `data/night-logs.md`.
+Status: **sedang dikerjakan.**
+
+> **Perubahan keputusan (29 Des 2026):** aplikasi dibangun **tanpa model AI dan tanpa API key**.
+> Bagian di bawah yang menyebut model (2, 3.3, 3.4, 3.6, 3.7, 6, 7, 10) adalah rencana awal dan digantikan oleh ini:
+>
+> - `src/prose.ts` memecah log per malam dan per catatan, selalu sebagai kutipan verbatim.
+> - `src/rules.ts` berisi kosakata umum (Inggris, Mandarin, Indonesia/Melayu) untuk mengenali topik dan status.
+> - `src/handover.ts` menyusun thread, state, prioritas, dan tanda peringatan.
+> - Teks item adalah kutipan sumber, bukan parafrase, sehingga tidak ada fakta yang bisa dikarang.
+> - Catatan yang tidak dipahami tetap tampil dengan tanda untuk ditinjau.
+> - Tidak ada status `502`/`504`; kegagalan internal menjadi `500`.
+>
+> **Batasnya:** istilah atau bahasa di luar kosakata tidak dikategorikan, dan catatan non-Inggris tidak diterjemahkan. Sumber: `BRIEF.md`, `data/events.json`, `data/night-logs.md`.
 
 ## 1. Tujuan
 

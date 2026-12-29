@@ -1,8 +1,14 @@
 import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyError, type FastifyServerOptions } from "fastify";
+import { buildHandover } from "./handover.ts";
 import { handoverRequestSchema, type HandoverResponse } from "./schema.ts";
 
 const BODY_LIMIT_BYTES = 1024 * 1024;
+const WEB_DIR = fileURLToPath(new URL("../dist", import.meta.url));
+const readData = (name: string) => readFileSync(new URL(`../data/${name}`, import.meta.url), "utf8");
 
 export function buildApp(logger: FastifyServerOptions["logger"] = true) {
   const app = Fastify({ logger, bodyLimit: BODY_LIMIT_BYTES, genReqId: () => randomUUID() });
@@ -19,6 +25,14 @@ export function buildApp(logger: FastifyServerOptions["logger"] = true) {
   });
 
   app.get("/health", async () => ({ status: "ok" }));
+
+  // The supplied feed, so the browser view works without a hotel system behind it.
+  app.get("/sample", async () => {
+    const { hotel, events } = JSON.parse(readData("events.json"));
+    return { hotel, events, proseText: readData("night-logs.md") };
+  });
+
+  if (existsSync(WEB_DIR)) app.register(fastifyStatic, { root: WEB_DIR });
 
   app.post("/handover", async (request, reply) => {
     const parsed = handoverRequestSchema.safeParse(request.body);
@@ -46,23 +60,13 @@ export function buildApp(logger: FastifyServerOptions["logger"] = true) {
       "input accepted",
     );
 
-    if (events.length === 0 && proseText.trim() === "") {
-      const empty: HandoverResponse = {
-        requestId: request.id,
-        morningDate,
-        items: [],
-        sources: {},
-        warnings: ["No input received; verify the feed."],
-      };
-      return empty;
-    }
-
-    // Until the pipeline exists, fail loudly instead of returning an empty handover.
-    return reply.code(501).send({
-      requestId: request.id,
-      error: "not_implemented",
-      message: "Handover generation is not implemented yet.",
-    });
+    const { debug, ...handover } = buildHandover(parsed.data);
+    request.log.info(
+      { stage: "handover", hotelId: hotel.id, morningDate, itemCount: handover.items.length, warnings: handover.warnings.length, ...debug },
+      "handover generated",
+    );
+    const response: HandoverResponse = { requestId: request.id, morningDate, ...handover };
+    return response;
   });
 
   return app;

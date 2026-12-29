@@ -51,7 +51,13 @@ export type Priority = "act" | "pending" | "fyi";
 export type State = "still_open" | "newly_resolved" | "new_tonight" | "resolved_earlier";
 
 export interface HandoverItem {
+  title: string;
+  /** Title plus the latest source text, quoted verbatim. */
   text: string;
+  /** Suggested next step; a suggestion, not a logged fact. */
+  action: string | null;
+  /** Gaps, contradictions and ambiguities the manager should know about. */
+  flags: string[];
   priority: Priority;
   state: State;
   refs: string[];

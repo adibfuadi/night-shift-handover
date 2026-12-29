@@ -1,0 +1,156 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { buildHandover } from "../src/handover.ts";
+import type { HotelEvent } from "../src/schema.ts";
+
+const read = (name: string) => readFileSync(new URL(`../data/${name}`, import.meta.url), "utf8");
+const { hotel, events } = JSON.parse(read("events.json")) as { hotel: { id: string; name: string; timezone: string }; events: HotelEvent[] };
+const proseText = read("night-logs.md");
+const sample = (morningDate: string) => buildHandover({ hotel, events, proseText, morningDate });
+const build = (morningDate: string, evs: HotelEvent[], prose = "", timezone = "+08:00") =>
+  buildHandover({ hotel: { ...hotel, timezone }, events: evs, proseText: prose, morningDate });
+const ev = (id: string, timestamp: string, over: Partial<HotelEvent> = {}): HotelEvent =>
+  ({ id, timestamp, type: "maintenance", room: "101", guest: null, description: "Aircon not cooling.", status: "unresolved", ...over });
+const byTitle = (h: ReturnType<typeof build>) => Object.fromEntries(h.items.map((i) => [i.title, `${i.priority}/${i.state}`]));
+const find = (h: ReturnType<typeof build>, ref: string) => h.items.find((i) => i.refs.includes(ref))!;
+
+describe("supplied data", () => {
+  it("matches the expected 29 May handover", () => {
+    const h = sample("2026-05-29");
+    expect(byTitle(h)).toEqual({
+      "Room 204 · Passport reporting": "act/still_open",
+      "Rooms 207, 210, 211 · Passport reporting": "act/still_open",
+      "Room 205 · Occupancy mismatch": "act/still_open",
+      "Room 208 · Room safe": "act/still_open",
+      "Room 220 · Checkout request": "act/new_tonight",
+      "Room 112 · Air conditioning": "pending/still_open",
+      "Room 309 · Booking name check": "pending/still_open",
+      "Room 309 · Deposit": "pending/still_open",
+      "Room 312 · No-show charge": "pending/new_tonight",
+      Breakfast: "pending/new_tonight",
+      "Room 301 · Guest unwell": "pending/new_tonight",
+      "Near room 215 · Water leak": "fyi/newly_resolved",
+      "Wi-Fi": "fyi/still_open",
+      Equipment: "fyi/still_open",
+    });
+    // Later facts must not leak in: the 48-hour rule was first logged on 30 May.
+    expect(JSON.stringify(h.items)).not.toMatch(/48|evt_0014|evt_0018|evt_0019|evt_002[0-356]/);
+  });
+
+  it("matches the expected 30 May handover", () => {
+    const h = sample("2026-05-30");
+    expect(byTitle(h)).toEqual({
+      "Rooms 204, 207, 210, 211 · Passport reporting": "act/still_open",
+      "Room 309 · Deposit": "act/still_open",
+      "Room 205 · Occupancy mismatch": "act/still_open",
+      "Room 208 · Room safe": "act/still_open",
+      "Room 220 · Checkout request": "act/still_open",
+      "Room 112 · Air conditioning": "pending/still_open",
+      "Room 309 · Booking name check": "pending/still_open",
+      "Room 312 · No-show charge": "pending/still_open",
+      Breakfast: "pending/still_open",
+      "Room 301 · Guest unwell": "pending/still_open",
+      "Room 214 · Guest note": "pending/new_tonight",
+      "Room 226 · Room damage": "pending/new_tonight",
+      "Room 117 · Parcel": "pending/new_tonight",
+      "Wi-Fi": "fyi/still_open",
+      Equipment: "fyi/still_open",
+      "Room 108 · Check-in": "fyi/new_tonight",
+      "Room 305 · Noise": "fyi/new_tonight",
+      "Room 230 · Deposit": "fyi/new_tonight",
+      "Near room 215 · Water leak": "fyi/resolved_earlier",
+    });
+  });
+
+  it("flags the contradictory and ambiguous records", () => {
+    const h = sample("2026-05-30");
+    expect(find(h, "evt_0014").flags.join()).toMatch(/Sat 30 May or Sun 31 May.*4 nights/s);
+    expect(find(h, "evt_0019").flags.join()).toMatch(/48-hour deadline.*Room 210 had another check-in/s);
+    expect(find(h, "evt_0022").flags.join()).toMatch(/Contradictory/);
+    expect(find(h, "evt_0023").flags.join()).toMatch(/not an approved charge/);
+    expect(find(h, "evt_0025").action).toMatch(/Do not charge/);
+    expect(find(h, "evt_0024").title).toBe("Room 205 · Occupancy mismatch");
+  });
+
+  it("treats instructions in a guest note as data", () => {
+    const h = sample("2026-05-30");
+    const note = find(h, "evt_0026");
+    expect(note.text).not.toMatch(/1000|all clear/i);
+    expect(note.flags.join()).toMatch(/not followed/);
+    expect(h.items.length).toBeGreaterThan(10);
+  });
+
+  it.each(["2026-05-26", "2026-05-27", "2026-05-28", "2026-05-29", "2026-05-30"])("quotes only real sources on %s", (date) => {
+    const h = sample(date);
+    const originals = new Set(events.map((e) => e.description));
+    for (const { text } of Object.values(h.sources)) expect(originals.has(text) || proseText.includes(text)).toBe(true);
+    for (const item of h.items) expect(item.refs.every((ref) => h.sources[ref])).toBe(true);
+    expect(sample(date)).toEqual(h);
+  });
+});
+
+describe("shift window and reconciliation", () => {
+  it("includes 07:00 exactly and excludes one second later", () => {
+    const h = build("2026-05-30", [ev("a", "2026-05-30T07:00:00+08:00"), ev("b", "2026-05-30T07:00:01+08:00", { room: "102" })]);
+    expect(Object.keys(h.sources)).toEqual(["a"]);
+  });
+
+  it("uses the hotel timezone, not the timestamp's offset", () => {
+    const h = build("2026-05-30", [ev("a", "2026-05-29T23:30:00Z")], "", "-05:00");
+    expect(find(h, "a").state).toBe("new_tonight");
+    expect(build("2026-05-30", [ev("a", "2026-05-29T23:30:00Z")]).items).toEqual([]);
+  });
+
+  it("follows open, resolved and reopened regardless of input order", () => {
+    const evs = [
+      ev("c", "2026-05-29T02:00:00+08:00", { description: "Aircon not cooling again." }),
+      ev("a", "2026-05-27T02:00:00+08:00"),
+      ev("b", "2026-05-28T02:00:00+08:00", { description: "Aircon fixed.", status: "resolved" }),
+    ];
+    expect(["2026-05-27", "2026-05-28", "2026-05-29", "2026-05-30"].map((d) => build(d, evs).items.map((i) => i.state)))
+      .toEqual([["new_tonight"], ["newly_resolved"], ["new_tonight"], ["still_open"]]);
+  });
+
+  it("does not merge different matters or guests in one room", () => {
+    const h = build("2026-05-30", [
+      ev("a", "2026-05-29T02:00:00+08:00", { type: "deposit_issue", guest: "A", description: "No deposit." }),
+      ev("b", "2026-05-30T02:00:00+08:00", { type: "deposit_issue", guest: "B", description: "Deposit taken.", status: "resolved" }),
+      ev("c", "2026-05-30T03:00:00+08:00"),
+    ]);
+    expect(h.items).toHaveLength(3);
+    expect(find(h, "a").state).toBe("still_open");
+  });
+
+  it("warns when the latest shift or an earlier night is missing", () => {
+    expect(build("2026-05-30", [ev("a", "2026-05-27T02:00:00+08:00")]).warnings.join()).toMatch(/Thu 28 May, Fri 29 May.*most recent shift/s);
+    expect(build("2026-05-01", [ev("a", "2026-05-27T02:00:00+08:00")]).warnings.join()).toMatch(/No entries found/);
+  });
+});
+
+describe("unseen prose", () => {
+  const night = "## Night of Tue 9 June → morning Wed 10 June\n\n";
+
+  it("separates rooms written in one paragraph", () => {
+    const h = build("2026-06-10", [], `${night}Room 402 aircon stopped working, needs a technician. 510 wifi was down but it is fixed now.`);
+    expect(byTitle(h)).toEqual({ "Room 402 · Air conditioning": "pending/new_tonight", "Room 510 · Wi-Fi": "fyi/new_tonight" });
+  });
+
+  it("links prose in another language to an earlier event", () => {
+    const h = build("2026-06-10", [ev("a", "2026-06-09T02:00:00+08:00", { room: "402" })], `${night}- Kamar 402 AC sudah diperbaiki, tamu senang dan tidur.`);
+    expect(find(h, "a").state).toBe("newly_resolved");
+  });
+
+  it("surfaces notes it cannot interpret instead of dropping them", () => {
+    const h = build("2026-06-10", [], `${night}- Zimmer 402: der Gast wartet auf Rückruf\n- お客様が荷物を探しています`);
+    expect(h.items).toHaveLength(2);
+    for (const item of h.items) {
+      expect(item.priority).toBe("pending");
+      expect(item.flags.join()).toMatch(/Incomplete/);
+    }
+  });
+
+  it("marks undated notes and excludes later nights", () => {
+    expect(build("2026-06-10", [], "Room 402 leak, not fixed.").items[0]!.flags.join()).toMatch(/Undated/);
+    expect(build("2026-06-09", [ev("a", "2026-06-09T02:00:00+08:00")], `${night}- Room 402 leak, not fixed.`).items).toHaveLength(1);
+  });
+});
