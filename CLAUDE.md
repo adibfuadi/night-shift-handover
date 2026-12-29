@@ -1,7 +1,7 @@
 # Night-shift handover
 
 Generates an action-first morning handover for a hotel from structured events and free-text night logs.
-Requirements are in `BRIEF.md`; design, expected results and build order are in `implementation.md`.
+Requirements are in `BRIEF.md`; design and expected results are in `implementation.md`.
 
 ## Commands
 
