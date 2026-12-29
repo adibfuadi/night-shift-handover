@@ -29,12 +29,13 @@ Not deployed yet. The browser and API URLs will be listed here.
 
 ## Generate a handover
 
-`GET /sample` returns the supplied data, so this produces the 30 May handover (needs `jq`):
+`GET /sample` returns the supplied data. This adds the date and requests the 30 May handover:
 
 ```bash
 URL=http://localhost:3000
-curl -s $URL/sample | jq '. + {morningDate: "2026-05-30"}' |
-  curl -s $URL/handover -H 'content-type: application/json' -d @- | jq
+curl -s $URL/sample > feed.json
+node -e 'const f = require("./feed.json"); f.morningDate = "2026-05-30"; console.log(JSON.stringify(f))' > request.json
+curl -s $URL/handover -H 'content-type: application/json' -d @request.json
 ```
 
 To use other data, send the same shape:
