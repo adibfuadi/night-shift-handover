@@ -124,6 +124,7 @@ const sameSubject = (thread: Thread, entry: Entry) => {
   const last = thread.entries.at(-1);
   if (!last || last.topic !== entry.topic || entry.undated || last.undated) return false;
   if (["other", "check_in", "walk_in", "guest_note"].includes(entry.topic)) return false;
+  if (entry.topic === "lift") return R.assetIn(last.text) === R.assetIn(entry.text);
   if (!thread.entries.some((e) => e.rooms.some((room) => entry.rooms.includes(room)))) return false;
   if (entry.topic === "passports" || !entry.guest) return true;
   // A different named guest in the same room is a different matter.
@@ -300,12 +301,19 @@ export function buildHandover(request: HandoverRequest): HandoverResult {
     if (open) {
       flags.push(...departureFlags(thread, entries, refs));
       if (topic === "passports") flags.push(...passportFlags(thread, entries, refs, cutoff));
-      if (rooms.length === 0 && topic !== "other" && topic !== "equipment") flags.push("Incomplete: no room or guest was recorded.");
+      if (rooms.length === 0 && !["other", "equipment", "lift", "power"].includes(topic)) flags.push("Incomplete: no room or guest was recorded.");
       if (R.UNAPPROVED_CHARGE.test(latest.text)) flags.push("Proposed only: approval or evidence is missing, so this is not an approved charge.");
       if (topic === "occupancy") {
         const checkIn = entries.findLast((e) => e.topic === "check_in" && e.rooms.some((r) => rooms.includes(r)) && e.ms < latest.ms);
         if (checkIn) refs.add(checkIn.id);
         flags.push("Contradictory: the system record and what staff saw in the room do not agree.");
+      }
+      // A fix described in words no rule links must not leave the item looking untouched.
+      const maybeFix = entries.find((e) => e.outcome === "resolved" && e.ms > latest.ms && !thread.entries.includes(e)
+        && (e.topic === "other" || topic === "other") && e.rooms.some((r) => rooms.includes(r)));
+      if (maybeFix) {
+        refs.add(maybeFix.id);
+        flags.push(`A later note for the same room (${when(maybeFix)}) reports something resolved. Check whether it is this.`);
       }
       if (state === "still_open" && latest.morning < morningDate) flags.push(`No update recorded since ${when(latest)}.`);
     }

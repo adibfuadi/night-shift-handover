@@ -154,3 +154,35 @@ describe("unseen prose", () => {
     expect(build("2026-06-09", [ev("a", "2026-06-09T02:00:00+08:00")], `${night}- Room 402 leak, not fixed.`).items).toHaveLength(1);
   });
 });
+
+/** A different hotel night, written after the engine, to check it is not tuned to the supplied sample. */
+it("handles an unseen feed", () => {
+  const events=[
+    {id:"a",timestamp:"2026-06-08T23:50:00+08:00",type:"maintenance",room:"501",guest:null,description:"Toilet blocked, guest unhappy.",status:"unresolved"},
+    {id:"b",timestamp:"2026-06-09T01:00:00+08:00",type:"deposit_issue",room:"502",guest:"Ana Lee",description:"No deposit collected, card declined.",status:"unresolved"},
+    {id:"c",timestamp:"2026-06-09T02:00:00+08:00",type:"facilities",room:null,guest:null,description:"Lift 2 stuck on level 3, technician called.",status:"unresolved"},
+    {id:"d",timestamp:"2026-06-09T03:00:00+08:00",type:"complaint",room:"509",guest:null,description:"Fridge is warm.",status:"unresolved"}];
+  const proseText=`## Night of Tue 9 June → morning Wed 10 June
+
+- 501 toilet is sorted now, plumber came at 1am.
+- Ms Lee in 502 paid her deposit in cash, SGD 100.
+- Lift 2 is working again.
+- 509 minibar thing all sorted.
+- 503 guest locked out, let her back in after checking ID.
+- 504 smoke alarm went off, it was just steam from the shower, all fine.
+- 505 房客人说热水没有了，已经通知维修，还没来。
+- Tamu 506 komplain kamar sebelah berisik, sudah ditegur dan sudah selesai.
+- 507 wants a 6am taxi to the airport, not booked yet.
+- 508 TV not working. Guest does not need it fixed until Thursday.
+`;
+  const h = build("2026-06-10", events, proseText);
+  expect(find(h, "a").state).toBe("newly_resolved");
+  expect(find(h, "b").state).toBe("newly_resolved");
+  expect(find(h, "c").state).toBe("newly_resolved");
+  expect(build("2026-06-09", events).items.find((i) => i.refs.includes("c"))!.priority).toBe("pending");
+  // No rule links "minibar" to "fridge", so it stays open but points to the later note.
+  expect(find(h, "d").state).toBe("still_open");
+  expect(find(h, "d").flags.join()).toMatch(/later note for the same room/);
+  const open = h.items.filter((i) => i.priority !== "fyi").map((i) => i.title).sort();
+  expect(open).toEqual(["Room 503 · Note", "Room 505 · Plumbing", "Room 507 · Transport", "Room 508 · TV", "Room 509 · Note"]);
+});

@@ -5,14 +5,14 @@
 export type Topic =
   | "safe" | "leak" | "aircon" | "passports" | "no_show" | "deposit" | "identity" | "occupancy"
   | "wifi" | "noise" | "breakfast" | "medical" | "keycard" | "parcel" | "damage" | "checkout"
-  | "guest_note" | "walk_in" | "check_in" | "equipment" | "security" | "other";
+  | "guest_note" | "walk_in" | "check_in" | "equipment" | "lift" | "plumbing" | "power" | "tv" | "transport" | "security" | "other";
 
 export const TOPIC_LABEL: Record<Topic, string> = {
   safe: "Room safe", leak: "Water leak", aircon: "Air conditioning", passports: "Passport reporting",
   no_show: "No-show charge", deposit: "Deposit", identity: "Booking name check", occupancy: "Occupancy mismatch",
   wifi: "Wi-Fi", noise: "Noise", breakfast: "Breakfast", medical: "Guest unwell", keycard: "Keycard",
   parcel: "Parcel", damage: "Room damage", checkout: "Checkout request", guest_note: "Guest note",
-  walk_in: "Walk-in", check_in: "Check-in", equipment: "Equipment", security: "Safety or security", other: "Note",
+  walk_in: "Walk-in", check_in: "Check-in", equipment: "Equipment", lift: "Lift", plumbing: "Plumbing", power: "Power", tv: "TV", transport: "Transport", security: "Safety or security", other: "Note",
 };
 
 /** The feed's own type wins when it is specific. */
@@ -24,10 +24,11 @@ const TYPE_TOPIC: Record<string, Topic> = {
 
 /** Ordered: the first match is the subject. */
 const TOPIC_PATTERNS: [Topic, RegExp][] = [
-  ["security", /\bfire\b|smoke|\bpolice\b|violen|assault|intruder|break-in|火警|着火|报警|kebakaran|polisi/i],
+  ["security", /\bfire\b|smoke|\bpolice\b|violen|assault|intruder|break-in|\btrapped\b|被困|terjebak|火警|着火|报警|kebakaran|polisi/i],
   ["safe", /保险箱|保險箱|保险柜|brankas|(room|the|in-room) safe\b(?!ty)|\bsafe (won|will not|is|does|can|code|door|lock)/i],
   ["leak", /\bleak|\bdrip|漏水|bocor/i],
   ["aircon", /air-?\s?con|\ba\/c\b|compressor|空调|冷气|(?-i:\bAC\b)/i],
+  ["lift", /\blift \d|\blifts?\b.{0,30}(stuck|working|down|service|broken|fixed)|elevator|电梯/i],
   ["no_show", /no[- ]?show|未入住|没有入住/i],
   ["passports", /immigration|imigrasi|(passport|paspor|护照).{0,40}(scan|submit|report|扫描|登记|dipindai)|scanner/i],
   ["occupancy", /not (been )?slept|nobody('s| has)? been in|room (looks|appears|seems) empty|door ajar|没人住|kamar kosong/i],
@@ -38,11 +39,15 @@ const TOPIC_PATTERNS: [Topic, RegExp][] = [
   ["breakfast", /breakfast|早餐|sarapan/i],
   ["medical", /unwell|medication|ambulance|\bsick\b|\bill\b|不舒服|生病|救护车|sakit|ambulans/i],
   ["keycard", /key ?card|房卡|kartu kamar/i],
+  ["plumbing", /toilet|plumb|\b(sink|shower|drain|tap)\b|hot water|热水|马桶|air panas/i],
+  ["power", /power (cut|out|trip)|blackout|no electricity|停电|listrik/i],
+  ["tv", /\btv\b|television|电视|televisi/i],
+  ["transport", /\btaxi\b|\bcab\b|airport transfer|出租车|taksi/i],
   ["parcel", /parcel|package|包裹|paket/i],
   ["damage", /damage|cracked|broken|损坏|打破|pecah/i],
   ["check_in", /check-?\s?in\b|checked in|入住/i],
   ["checkout", /check-?\s?out\b|invoice|refund|退房|发票/i],
-  ["equipment", /machine|printer|lift|elevator|电梯|机器|mesin/i],
+  ["equipment", /machine|printer|机器|mesin/i],
 ];
 
 const COMPLETED_CHECK_IN = /(check-?\s?in|arrival|入住).*deposit (SGD \d+ )?(taken|collected|paid)/is;
@@ -55,9 +60,9 @@ export function topicOf(type: string, text: string): Topic {
 }
 
 export const OPEN_CUE =
-  /\bstill (not|need|no|out|un|broken|leak)|\bstopped (working|responding)|\bnot (yet|settled|fixed|resolved|working|done|cooling)|\bneeds?\b|\bno one came|out of order|won'?t|\bcan'?t (open|be)|could not|acting up|please (chase|follow)|\bchase\b|flagging|to be (ordered|fixed|collected)|unresolved|outstanding|打不开|不行|还没|尚未|没有修|没修|坏了|要尽快|belum|rusak|tidak bisa|perlu/i;
+  /\bstill (not|need|no|out|un|broken|leak)|\bstopped (working|responding)|\bunpaid\b|\bnot (yet|paid|collected|booked|settled|fixed|resolved|working|done|cooling)|\bneeds?\b|\bno one came|out of order|won'?t|\bcan'?t (open|be)|could not|acting up|please (chase|follow)|\bchase\b|flagging|to be (ordered|fixed|collected)|unresolved|outstanding|打不开|不行|还没|尚未|没有修|没修|坏了|要尽快|belum|rusak|tidak bisa|perlu/i;
 export const DONE_CUE =
-  /\bsettled\b|\bresolved\b|\bfixed\b|\bsorted\b|all fine|\bcompleted?\b|taken care|\bstopped\b(?! (?:working|responding))|no longer|settle ?了|已经.{0,25}了|解决了|处理好|修好了|搞定|sudah (selesai|beres|diperbaiki|dibayar)|\bselesai\b/i;
+  /\bsettled\b|\bresolved\b|\bfixed\b|\bsorted\b|all fine|\bcompleted?\b|taken care|\bstopped\b(?! (?:working|responding))|no longer|\bpaid\b|working again|back (on|online|to normal)|settle ?了|已经.{0,25}了|解决了|处理好|修好了|搞定|sudah (selesai|beres|diperbaiki|dibayar)|\bselesai\b/i;
 export const ASSUMED_CUE = /\bI assume|\bassum(e|ing)\b|presumabl|probably (fine|sorted|ok)|应该(没事|好了)|mungkin sudah/i;
 /** A record closed in the system although its text describes something still outstanding. */
 export const HELD_CUE = /\bstill (not|leaking|broken)\b|\bnot (fixed|resolved)\b|\bholding\b|\bheld at\b|awaiting (collection|pick)|not yet (done|paid|collected|returned|fixed)|to be collected|代为保管/i;
@@ -85,9 +90,13 @@ export const isNonEnglish = (text: string) =>
 export const recognisedKeywords = (text: string) =>
   KEYWORDS.filter(([pattern]) => pattern.test(text)).map(([, label]) => label);
 
+/** Identifies shared equipment that has no room, such as "lift 2". */
+export const assetIn = (text: string) =>
+  /\b(?:lift|elevator)\s*(\d{1,2})\b/i.exec(text)?.[1] ?? null;
+
 /** Room numbers: 3-4 digits that are not money, clock times, durations or years. */
 export function roomsIn(text: string): string[] {
-  const matches = text.matchAll(/(?<![\d:.$+-])(\d{3,4})(?!\d|:\d|\.\d|\s*(?:hours?|hrs?|am\b|pm\b|minutes?|mins?|dollars|元|块))/g);
+  const matches = text.matchAll(/(?<![\d:.$+-])(\d{3,4})(?!\d|:\d|\.\d|\s*(?:(?:hours?|hrs?|am|pm|minutes?|mins?|dollars)\b|元|块))/g);
   return [...new Set([...matches]
     .filter((m) => !/(?:SGD|USD|IDR|MYR|EUR|RM|Rp|\$)\s*$/i.test(text.slice(0, m.index)))
     .map((m) => m[1] ?? "")
