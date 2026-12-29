@@ -3,4 +3,5 @@ import type { FastifyInstance } from "fastify";
 import { buildApp } from "./build-app.ts";
 
 const app: FastifyInstance = buildApp();
-await app.listen({ host: "0.0.0.0", port: Number(process.env.PORT ?? 3000) });
+// Same form as Vercel's Fastify guide: no top-level await and no host.
+app.listen({ port: Number(process.env.PORT ?? 3000) });
