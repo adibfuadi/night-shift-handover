@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
-import { buildApp } from "../src/app.ts";
+import { buildApp } from "../src/build-app.ts";
 import { dedupeEvents, handoverRequestSchema } from "../src/schema.ts";
 
 const app = buildApp(false);

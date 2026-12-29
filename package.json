@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": "26.x"
   },
   "scripts": {
     "dev": "node --watch src/server.ts",
@@ -27,7 +27,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "typescript": "^7.1.2",
+    "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   }
 }

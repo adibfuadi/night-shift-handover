@@ -26,4 +26,5 @@ Requirements are in `BRIEF.md`; design, expected results and build order are in 
 
 - Node runs the TypeScript directly: use `.ts` import extensions and erasable syntax only (no enums).
 - New vocabulary goes in `src/rules.ts`, with a test in `test/handover.test.ts`.
+- Deployed on Vercel. Read "Deployed version" in `README.md` before changing `src/server.ts`, `tsconfig.json` or the TypeScript version.
 - Small commits; do not squash history.

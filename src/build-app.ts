@@ -7,8 +7,10 @@ import { buildHandover } from "./handover.ts";
 import { handoverRequestSchema, type HandoverResponse } from "./schema.ts";
 
 const BODY_LIMIT_BYTES = 1024 * 1024;
-const WEB_DIR = fileURLToPath(new URL("../dist", import.meta.url));
-const readData = (name: string) => readFileSync(new URL(`../data/${name}`, import.meta.url), "utf8");
+const WEB_DIR = fileURLToPath(new URL("../public", import.meta.url));
+// Literal paths, so a serverless bundler can see that these files are needed.
+const readEvents = () => readFileSync(new URL("../data/events.json", import.meta.url), "utf8");
+const readProse = () => readFileSync(new URL("../data/night-logs.md", import.meta.url), "utf8");
 
 export function buildApp(logger: FastifyServerOptions["logger"] = true) {
   const app = Fastify({ logger, bodyLimit: BODY_LIMIT_BYTES, genReqId: () => randomUUID() });
@@ -28,8 +30,8 @@ export function buildApp(logger: FastifyServerOptions["logger"] = true) {
 
   // The supplied feed, so the browser view works without a hotel system behind it.
   app.get("/sample", async () => {
-    const { hotel, events } = JSON.parse(readData("events.json"));
-    return { hotel, events, proseText: readData("night-logs.md") };
+    const { hotel, events } = JSON.parse(readEvents());
+    return { hotel, events, proseText: readProse() };
   });
 
   if (existsSync(WEB_DIR)) app.register(fastifyStatic, { root: WEB_DIR });

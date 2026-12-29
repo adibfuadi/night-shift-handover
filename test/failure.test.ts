@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { buildApp } from "../src/app.ts";
+import { buildApp } from "../src/build-app.ts";
 
 vi.mock("../src/handover.ts", () => ({
   buildHandover: () => {

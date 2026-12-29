@@ -6,7 +6,7 @@ It is rule-based: there is no AI model and no API key at runtime. The assignment
 
 ## Run it
 
-Requires Node.js 24 or later.
+Requires Node.js 26.
 
 ```bash
 npm ci
@@ -26,6 +26,12 @@ npm run typecheck
 ## Deployed version
 
 Not deployed yet. The browser and API URLs will be listed here.
+
+The repo is ready for Vercel: import it and deploy with the settings in `vercel.json`. No environment variables are needed. Three details keep that build working:
+
+- `src/server.ts` must import `fastify` directly, or Vercel does not recognise it as the entry point.
+- TypeScript stays on version 6. Vercel's build failed with version 7.1.2.
+- `rewriteRelativeImportExtensions` must stay on, or the deployed server cannot load its own files.
 
 ## Generate a handover
 
@@ -91,5 +97,5 @@ Guest names and log text are not logged. Use the source IDs to look them up in t
 | `src/prose.ts` | Splits free text into nights and verbatim notes |
 | `src/rules.ts` | Vocabulary for topics, status and rooms |
 | `src/handover.ts` | Threads, state, priority and flags |
-| `src/app.ts` | HTTP routes, errors and logging |
+| `src/build-app.ts` | HTTP routes, errors and logging |
 | `web/` | React page |
