@@ -1,127 +1,127 @@
-# Implementasi: Night-Shift Handover
+# Implementation: Night-Shift Handover
 
-Status: **selesai dan sudah online.** Dokumen ini menjelaskan rancangan aplikasi yang sekarang berjalan. Cara menjalankannya ada di `README.md`, dan alasan di balik keputusannya ada di `DECISIONS.md`.
+Status: **finished and deployed.** This document describes the design of the running application. See `README.md` for how to run it and `DECISIONS.md` for the reasoning behind it.
 
-Rencana pertama memakai model AI untuk membaca log. Rencana itu diganti sebelum mesin handover ditulis, dan versi aslinya ada di commit `deec874`.
+The first plan used an AI model to read the logs. It was replaced before the handover engine was written, and the original is in commit `deec874`.
 
-## 1. Tujuan
+## 1. Goal
 
-Manajer pagi membuka satu halaman dan dalam 60 detik tahu apa yang harus dikerjakan dulu. Setiap pernyataan bisa ditelusuri ke sumber aslinya.
+The morning manager opens one page and knows within 60 seconds what to act on first. Every statement can be traced to its original source.
 
-## 2. Keputusan utama
+## 2. Main choices
 
-| Topik | Pilihan | Alasan |
+| Topic | Choice | Why |
 |---|---|---|
-| Backend | Node.js, TypeScript, Fastify, Zod | Validasi input jelas, logging JSON sudah bawaan |
-| Tampilan | React dan Vite, disajikan backend yang sama | Sesuai stack Vouch; cukup satu hosting |
-| Pembacaan log | Aturan dan kosakata di kode, tanpa model AI | Tidak bisa mengarang fakta, hasil selalu sama, tidak butuh API key |
-| Penyimpanan | Tanpa database | Semua riwayat dikirim di setiap request |
-| Hosting | Vercel | Deploy otomatis setiap push ke `main` |
-| Tes | Vitest | Berjalan tanpa jaringan |
+| Backend | Node.js, TypeScript, Fastify, Zod | Clear input validation and built-in JSON logging |
+| Page | React and Vite, served by the same backend | Fits Vouch's stack and needs only one deployment |
+| Reading logs | Rules and vocabulary in code, no AI model | Cannot invent facts, gives repeatable results and needs no API key |
+| Storage | No database | Every request carries the full history |
+| Hosting | Vercel | Deploys on every push to `main` |
+| Tests | Vitest | Run without a network |
 
-## 3. Alur
+## 3. Flow
 
 ```text
 POST /handover
-  1. Validasi request
-  2. Buang data setelah 07:00 waktu hotel
-  3. Pecah prosa menjadi catatan verbatim per malam
-  4. Kenali topik, kamar, dan status tiap catatan
-  5. Gabungkan catatan tentang masalah yang sama
-  6. Hitung state, prioritas, dan tanda peringatan
-  7. Cek kelengkapan, lalu kirim items, sources, dan warnings
+  1. Validate the request
+  2. Drop data after 07:00 hotel time
+  3. Split prose into verbatim notes per night
+  4. Recognise the topic, room and status of each note
+  5. Join notes about the same issue
+  6. Work out state, priority and flags
+  7. Check completeness, then return items, sources and warnings
 ```
 
-### 3.1 Batas waktu shift
+### 3.1 Shift window
 
-- Cutoff = `morningDate` pukul 07:00 di zona waktu hotel. Data setelahnya dibuang sebelum bagian lain membacanya.
-- Shift terakhir = setelah 07:00 hari sebelumnya sampai cutoff. Jendela 24 jam dipakai agar kejadian siang hari tidak hilang.
-- Catatan diurutkan berdasarkan `timestamp`, bukan urutan array, karena data contoh memang tidak urut.
+- The cutoff is 07:00 on `morningDate` in the hotel's timezone. Later data is dropped before any other step reads it.
+- The latest shift runs from just after 07:00 the previous day to the cutoff. The 24-hour window keeps daytime events from being lost.
+- Records are sorted by `timestamp`, not array order, because the sample data is out of order.
 
-### 3.2 Prosa
+### 3.2 Prose
 
-- Tanggal malam dibaca dari judul, misalnya `Night of Wed 27 May → morning Thu 28 May`. Tahun diambil dari tanggal yang diminta, dan nama hari dicek.
-- Setiap bullet atau paragraf menjadi satu catatan. Paragraf yang membahas beberapa kamar dipecah per kamar.
-- Teksnya selalu kutipan verbatim dalam bahasa aslinya.
-- Catatan tanpa tanggal tetap tampil dengan tanda "Undated".
+- The night comes from the heading, such as `Night of Wed 27 May → morning Thu 28 May`. The year is taken from the requested date, and the weekday is checked.
+- Each bullet or paragraph becomes one note. A paragraph covering several rooms is split by room.
+- The text is always a verbatim quote in its original language.
+- Notes without a date are still shown, flagged "Undated".
 
-### 3.3 Topik dan status
+### 3.3 Topic and status
 
-- Kosakata umum hotel dalam bahasa Inggris, Mandarin, dan Indonesia/Melayu ada di `src/rules.ts`. Tidak ada kamar, nama tamu, atau ID event yang ditulis langsung di sana.
-- `status` dari sistem adalah petunjuk. Jika isi catatan bertentangan, item tetap terbuka dan ditandai.
-- Catatan yang tidak dipahami tetap tampil dengan tanda untuk ditinjau.
+- General hotel vocabulary in English, Chinese and Indonesian/Malay is in `src/rules.ts`. It contains no room, guest name or event ID from the sample.
+- The system's `status` is a hint. If the text contradicts it, the item stays open and is flagged.
+- Notes that no rule understands are still shown, flagged for review.
 
-### 3.4 Rekonsiliasi antar malam
+### 3.4 Reconciliation across nights
 
-Catatan digabung jika topik dan kamarnya sama. Dua tamu dengan nama berbeda tidak pernah digabung, kecuali pada backlog paspor.
+Notes are joined when they share a topic and a room. Two guests with different names are never joined, except in the passport backlog.
 
-| Kondisi pada cutoff | State |
+| Condition at the cutoff | State |
 |---|---|
-| Masih terbuka, dibuka sebelum shift terakhir | `still_open` |
-| Dibuka sebelumnya, selesai pada shift terakhir | `newly_resolved` |
-| Baru, atau dibuka kembali, pada shift terakhir | `new_tonight` |
-| Selesai sebelum shift terakhir | `resolved_earlier` |
+| Open, and opened before the latest shift | `still_open` |
+| Opened earlier, closed on the latest shift | `newly_resolved` |
+| New or reopened on the latest shift | `new_tonight` |
+| Closed before the latest shift | `resolved_earlier` |
 
-Tidak ada kabar bukan berarti selesai. Item tetap terbuka sampai ada catatan yang menutupnya.
+No news is not a resolution. An item stays open until a record closes it.
 
-### 3.5 Prioritas
+### 3.5 Priority
 
-- `act`: masih terbuka dan menyangkut keselamatan, kebocoran, brankas terkunci, pelaporan paspor, ketidakcocokan penghuni kamar, atau tamu yang akan pergi.
-- `pending`: masalah lain yang masih terbuka.
-- `fyi`: sudah selesai, sekadar informasi, gangguan peralatan kecil, atau masalah yang diasumsikan staf sudah beres.
+- `act`: open, and involves safety, a leak, a locked safe, passport reporting, an occupancy mismatch or a guest who is leaving.
+- `pending`: any other open issue.
+- `fyi`: resolved, information only, a minor equipment fault, or an issue staff assumed was resolved.
 
 ### 3.6 Grounding
 
-1. Isi item adalah kutipan catatan terbaru. Kode hanya menambahkan judul, kata kunci, saran, dan tanda peringatan.
-2. Saran tindakan berasal dari templat tetap dan diberi label "Suggested" di halaman.
-3. Setiap catatan sebelum cutoff harus muncul di sebuah item atau tercatat sebagai rutinitas yang dilewati. Jika ada yang hilang, request gagal dengan `500`.
-4. Instruksi di dalam log tidak pernah dijalankan. Catatan seperti itu ditandai, dan isinya hanya tampil sebagai sumber.
+1. Item text quotes the latest record. The code adds only a title, keywords, a suggestion and flags.
+2. Suggestions come from fixed templates and are labelled "Suggested" on the page.
+3. Every record before the cutoff must appear in an item or be listed as omitted routine. If one is lost, the request fails with `500`.
+4. Instructions inside logs are never executed. Such a note is flagged, and its content is shown only as a source.
 
-## 4. Hal penting di data contoh
+## 4. Key points in the sample data
 
-| Topik | Sumber | Penanganan |
+| Topic | Sources | Handling |
 |---|---|---|
-| AC kamar 112 | evt_0002, prosa, evt_0018 | Satu item. 30 Mei: part tiba, perbaikan Sabtu pagi, kamar tetap out of order |
-| Bocor dekat 215 | evt_0008, prosa, evt_0013 | `newly_resolved` pada 29 Mei, `resolved_earlier` pada 30 Mei |
-| No-show 312 | evt_0010, prosa (Mandarin), evt_0012 | Sudah ditagih, lalu disengketakan, jadi dibuka kembali |
-| Deposit 309 | evt_0007, prosa, evt_0014 | Tanggal keluar ambigu: 30 atau 31 Mei. Catatan check-in 4 malam menunjuk 30 Mei |
-| Nama 309 vs booking | evt_0006 | Item terpisah dari deposit |
-| Paspor 204, 207, 210, 211 | evt_0003, evt_0009, evt_0019 | Aturan 48 jam baru dicatat 30 Mei, jadi tidak disebut di handover 29 Mei |
-| Kamar 210 | evt_0009, prosa | Ada check-in lain setelahnya; paspor harus dicocokkan dengan tamu semula |
-| Kamar 205 | evt_0024, prosa | Sistem dan pengamatan staf bertentangan; tidak disimpulkan tamu sudah keluar |
-| Brankas 208 | prosa (Mandarin) | "明天一早" bisa berarti 28 atau 29 Mei; tetap terbuka karena tidak ada kabar |
-| Kamar 220 | evt_0017 | Refund dan invoice tidak tercatat selesai |
-| Wastafel 226 | evt_0023 | Biaya SGD 500 baru usulan |
-| Kamar 230 | evt_0025 | Status `resolved`, tetapi manajer perlu tahu: jangan tagih deposit |
-| Parsel 117 | evt_0022 | Status `resolved`, padahal parsel masih dititipkan |
-| Catatan tamu 214 | evt_0026 | Berisi perintah untuk alat ini; tidak diikuti |
+| Room 112 air conditioning | evt_0002, prose, evt_0018 | One item. On 30 May the part has arrived, the repair is due Saturday morning and the room stays out of order |
+| Leak near room 215 | evt_0008, prose, evt_0013 | `newly_resolved` on 29 May, `resolved_earlier` on 30 May |
+| Room 312 no-show | evt_0010, prose (Chinese), evt_0012 | Charged, then disputed, so it is reopened |
+| Room 309 deposit | evt_0007, prose, evt_0014 | Ambiguous departure: 30 or 31 May. The 4-night check-in record points to 30 May |
+| Room 309 name vs booking | evt_0006 | Separate item from the deposit |
+| Passports 204, 207, 210, 211 | evt_0003, evt_0009, evt_0019 | The 48-hour rule was first logged on 30 May, so the 29 May handover does not mention it |
+| Room 210 | evt_0009, prose | Another check-in followed; the passport must be matched to the original guest |
+| Room 205 | evt_0024, prose | The system and what staff saw disagree; the handover does not conclude that the guest left |
+| Room 208 safe | prose (Chinese) | "明天一早" (early tomorrow morning) could mean 28 or 29 May; it stays open because no update was logged |
+| Room 220 | evt_0017 | No record that the refund and invoice were completed |
+| Room 226 basin | evt_0023 | The SGD 500 charge is only proposed |
+| Room 230 | evt_0025 | Status is `resolved`, but the manager must know not to charge a deposit |
+| Room 117 parcel | evt_0022 | Status is `resolved`, but the parcel is still being held |
+| Room 214 guest note | evt_0026 | Contains instructions aimed at this tool; they are not followed |
 
-### Hasil yang diharapkan
+### Expected results
 
-Daftar ini diperiksa oleh `test/handover.test.ts`.
+These lists are checked by `test/handover.test.ts`.
 
-**Pagi 29 Mei**
+**Morning of 29 May**
 
-- `act`: paspor 204, paspor 207/210/211, kamar 205, brankas 208, checkout 220.
-- `pending`: AC 112, nama 309, deposit 309, sengketa 312, sarapan, tamu 301.
-- `fyi`: bocor 215 selesai, wifi, mesin kopi.
+- `act`: passport 204, passports 207/210/211, room 205, room 208 safe, room 220 checkout.
+- `pending`: room 112 air conditioning, room 309 name, room 309 deposit, room 312 dispute, breakfast, room 301 guest.
+- `fyi`: leak near room 215 resolved, Wi-Fi, coffee machine.
 
-**Pagi 30 Mei**
+**Morning of 30 May**
 
-- `act`: paspor 204/207/210/211, deposit 309, kamar 205, brankas 208, checkout 220.
-- `pending`: AC 112, nama 309, sengketa 312, sarapan, tamu 301, catatan tamu 214, wastafel 226, parsel 117.
-- `fyi`: deposit 230, check-in 108, kebisingan 305, wifi, mesin kopi, bocor 215 (`resolved_earlier`).
+- `act`: passports 204/207/210/211, room 309 deposit, room 205, room 208 safe, room 220 checkout.
+- `pending`: room 112 air conditioning, room 309 name, room 312 dispute, breakfast, room 301 guest, room 214 guest note, room 226 basin, room 117 parcel.
+- `fyi`: room 230 deposit, room 108 check-in, room 305 noise, Wi-Fi, coffee machine, leak near room 215 (`resolved_earlier`).
 
-Pembagian prioritas ini adalah penilaian pembuat aplikasi, bukan jawaban resmi dari Vouch.
+These priorities are the author's judgment, not an official answer from Vouch.
 
-## 5. Pengujian
+## 5. Tests
 
-- **Data contoh:** kedua daftar di atas, kutipan yang cocok dengan sumber, dan hasil yang sama saat diulang.
-- **Waktu dan state:** cutoff tepat 07:00, zona waktu lain, data tidak urut, dan masalah yang dibuka kembali.
-- **Log baru:** satu malam dari hotel lain, beberapa bahasa, dan catatan yang tidak dikenali.
-- **Kegagalan:** input tidak valid, input kosong, dan error di dalam server.
-- **Keamanan tampilan:** HTML di dalam log tampil sebagai teks biasa.
+- **Sample data:** both lists above, quotes that match their sources, and identical results when repeated.
+- **Time and state:** the exact 07:00 cutoff, other timezones, out-of-order data and reopened issues.
+- **Unseen logs:** a night from another hotel, several languages and unrecognised notes.
+- **Failures:** invalid input, empty input and an internal server error.
+- **Safe display:** HTML inside a log is shown as plain text.
 
-## 6. Sengaja tidak dibuat
+## 6. Deliberately left out
 
-Database, login, terjemahan, penjadwalan tiap malam, pengiriman email, dan tombol untuk menandai item selesai. Batasan lengkapnya ada di `DECISIONS.md`.
+A database, login, translation, nightly scheduling, email delivery and a button to mark items as done. `DECISIONS.md` lists the limits in full.
