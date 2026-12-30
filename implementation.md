@@ -42,7 +42,7 @@ POST /handover
 
 - The night comes from the heading, such as `Night of Wed 27 May → morning Thu 28 May`. The year is taken from the requested date, and the weekday is checked.
 - Each bullet or paragraph becomes one note. A paragraph covering several rooms is split by room.
-- The text is always a verbatim quote in its original language.
+- The source is always a verbatim quote in its original language. A prepared translation from `data/translations.json` is shown in the item when the note matches exactly.
 - Notes without a date are still shown, flagged "Undated".
 
 ### 3.3 Topic and status
@@ -124,4 +124,4 @@ These priorities are the author's judgment, not an official answer from Vouch.
 
 ## 6. Deliberately left out
 
-A database, login, translation, nightly scheduling, email delivery and a button to mark items as done. `DECISIONS.md` lists the limits in full.
+A database, login, automatic translation, nightly scheduling, email delivery and a button to mark items as done. `DECISIONS.md` lists the limits in full.

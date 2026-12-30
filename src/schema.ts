@@ -52,7 +52,7 @@ export type State = "still_open" | "newly_resolved" | "new_tonight" | "resolved_
 
 export interface HandoverItem {
   title: string;
-  /** Title plus the latest source text, quoted verbatim. */
+  /** Title plus the latest source text, quoted verbatim or as its labelled translation. */
   text: string;
   /** Suggested next step; a suggestion, not a logged fact. */
   action: string | null;
@@ -67,7 +67,8 @@ export interface HandoverResponse {
   requestId: string;
   morningDate: string;
   items: HandoverItem[];
-  sources: Record<string, { text: string }>;
+  /** `text` is always the original; `translation` is added when a prepared one exists. */
+  sources: Record<string, { text: string; translation?: string }>;
   warnings: string[];
 }
 

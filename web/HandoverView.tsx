@@ -17,7 +17,8 @@ function Item({ item, sources }: { item: HandoverItem; sources: HandoverResponse
         <summary>View {item.refs.length === 1 ? "source" : `${item.refs.length} sources`}</summary>
         {/* React renders these as text, so HTML in a log is shown, never executed. */}
         {item.refs.map((ref) => (
-          <figure key={ref}><figcaption>{ref}</figcaption><blockquote>{sources[ref]?.text ?? "Source missing"}</blockquote></figure>
+          <figure key={ref}><figcaption>{ref}</figcaption><blockquote>{sources[ref]?.text ?? "Source missing"}</blockquote>
+            {sources[ref]?.translation && <><figcaption>English translation</figcaption><blockquote>{sources[ref].translation}</blockquote></>}</figure>
         ))}
       </details>
     </li>

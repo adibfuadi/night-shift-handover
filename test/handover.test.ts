@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildHandover } from "../src/handover.ts";
 import type { HotelEvent } from "../src/schema.ts";
+import { readTranslations } from "../src/translations.ts";
 
 const read = (name: string) => readFileSync(new URL(`../data/${name}`, import.meta.url), "utf8");
 const { hotel, events } = JSON.parse(read("events.json")) as { hotel: { id: string; name: string; timezone: string }; events: HotelEvent[] };
@@ -152,6 +153,33 @@ describe("unseen prose", () => {
   it("marks undated notes and excludes later nights", () => {
     expect(build("2026-06-10", [], "Room 402 leak, not fixed.").items[0]!.flags.join()).toMatch(/Undated/);
     expect(build("2026-06-09", [ev("a", "2026-06-09T02:00:00+08:00")], `${night}- Room 402 leak, not fixed.`).items).toHaveLength(1);
+  });
+});
+
+describe("translations", () => {
+  const translations = readTranslations();
+  const translated = (morningDate: string, prose = proseText) =>
+    buildHandover({ hotel, events, proseText: prose, morningDate }, translations);
+
+  it("shows the English text and keeps the original as the source", () => {
+    const safe = translated("2026-05-30").items.find((i) => i.title === "Room 208 · Room safe")!;
+    expect(safe.text).toMatch(/\[Translated\].*passport and some cash.*flight/);
+    expect(safe.text).not.toMatch(/\p{Script=Han}/u);
+    expect(safe.flags.join()).toMatch(/Ambiguous departure date.*Translated from the original/s);
+    const h = translated("2026-05-28");
+    const noShow = h.items.find((i) => i.title === "Room 312 · No-show charge")!;
+    expect(noShow.text).toMatch(/already charged him for one night/);
+    for (const ref of [...safe.refs, ...noShow.refs]) expect(events.some((e) => e.id === ref) || proseText.includes(h.sources[ref]!.text)).toBe(true);
+  });
+
+  it("changes neither priority nor state", () => {
+    for (const date of ["2026-05-28", "2026-05-29", "2026-05-30"]) expect(byTitle(translated(date))).toEqual(byTitle(sample(date)));
+  });
+
+  it("does not reuse a translation once the note differs", () => {
+    const safe = translated("2026-05-30", proseText.replace("208 房", "209 房")).items.find((i) => i.title === "Room 209 · Room safe")!;
+    expect(safe.text).toMatch(/Keywords/);
+    expect(safe.flags.join()).toMatch(/has not been translated/);
   });
 });
 

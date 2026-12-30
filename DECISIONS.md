@@ -20,7 +20,7 @@ The cost is real: the service understands only the vocabulary in `src/rules.ts`.
 | Skipped | Why |
 |---|---|
 | Database | Every request carries the full history |
-| Translation | Not possible without a model or an external service |
+| Automatic translation | Not possible without a model or an external service. Prepared translations are supported, see Limits |
 | Login, marking items as done, nightly scheduling | Outside the two-hour scope |
 | Upload in the browser | The page shows the supplied hotel; other data goes through the API |
 | Rate limiting | Each request is cheap, but this is needed before real use |
@@ -46,7 +46,7 @@ The cost is real: the service understands only the vocabulary in `src/rules.ts`.
 
 ## Grounding
 
-- **Item text is the latest source record, quoted.** The service adds only a title, a keyword prefix for non-English notes, templated suggestions and flags. Suggestions are labelled as such.
+- **Item text is the latest source record, quoted,** or its labelled translation when a prepared one exists. The service adds only a title, a keyword prefix for non-English notes, templated suggestions and flags. Suggestions are labelled as such.
 - **Nothing gets lost.** Before responding, the service checks that every record is either in an item or listed as omitted, and that every reference has a source. If not, the request fails with `500`.
 - **Unknown notes are shown.** A note that no rule understands is never treated as harmless: it is flagged for review and is Pending while open. Only a plain greeting or "all quiet" is FYI without a flag.
 - **Danger is checked in every note,** whatever its subject. A danger reported as over on the latest shift stays Pending until a person confirms it, unless the log calls it a false alarm.
@@ -66,7 +66,7 @@ The cost is real: the service understands only the vocabulary in `src/rules.ts`.
 
 - **Vocabulary:** common hotel terms in English, Chinese and Indonesian/Malay. Unusual wording may get the generic "Note" title, the wrong priority, or stay unlinked to its earlier record. A danger in unfamiliar words would be Pending with a "Not recognised" flag, not Act now. Danger words are matched broadly, so some harmless notes are raised too.
 - **Negation and context:** status is read from key phrases, so complex sentences can be misread.
-- **Language:** non-English notes are not translated. The manager sees the original and recognised keywords.
+- **Language:** nothing is translated automatically. `data/translations.json` holds English text, prepared with AI, for the two Mandarin notes in the supplied log. It is matched on the exact note, labelled as translated, and shown with the original. Any other non-English note shows the original and recognised keywords.
 - **Log format:** nights are found from headings with a date. Undated notes are shown and flagged.
 - **Rooms:** 3 or 4 digit numbers only. Rooms such as "12A" are not recognised in free text.
 - **Checks:** both the expected results and the unseen test feed were written by the same author as the rules, so they are not independent evidence.
@@ -88,7 +88,7 @@ Vouch's reviewers sent short danger notes that my tests did not cover. A smell o
 
 - **Cause:** a note with no room that matched no rule was treated as harmless information, which contradicted this document. The danger vocabulary was also too narrow, and medical emergencies were never urgent.
 - **Fix:** the rules under Grounding above, with tests in the `danger` group of `test/handover.test.ts`.
-- **Still open:** notes in Mandarin and other languages are not translated. The page shows the original and recognised keywords.
+- **Partly open:** the two Mandarin notes in the supplied log now appear in English. New notes in other languages are still not translated.
 
 ## Hours 3 to 6
 

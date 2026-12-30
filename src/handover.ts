@@ -2,6 +2,7 @@ import { parseProse } from "./prose.ts";
 import * as R from "./rules.ts";
 import type { HandoverItem, HandoverRequest, Priority, State } from "./schema.ts";
 import { dedupeEvents } from "./schema.ts";
+import type { Translations } from "./translations.ts";
 import { addDays, cutoffMs, formatDay, hotelLocal, morningOf } from "./time.ts";
 
 interface Entry {
@@ -39,7 +40,7 @@ export interface Decision {
 
 export interface HandoverResult {
   items: HandoverItem[];
-  sources: Record<string, { text: string }>;
+  sources: Record<string, { text: string; translation?: string }>;
   warnings: string[];
   debug: { excludedAfterCutoff: string[]; omittedRoutine: string[]; decisions: Decision[] };
 }
@@ -253,7 +254,7 @@ function actionFor(topic: R.Topic, text: string, rooms: string[], departing: boo
   }
 }
 
-export function buildHandover(request: HandoverRequest): HandoverResult {
+export function buildHandover(request: HandoverRequest, translations: Translations = new Map()): HandoverResult {
   const { morningDate, hotel } = request;
   const warnings: string[] = [];
   const { entries, excluded } = collectEntries(request, warnings);
@@ -328,7 +329,9 @@ export function buildHandover(request: HandoverRequest): HandoverResult {
       if (state === "still_open" && latest.morning < morningDate) flags.push(`No update recorded since ${when(latest)}.`);
     }
     if (suspicious) flags.push("Contains instructions aimed at this tool. They were not followed, and nothing in the note is treated as approved.");
-    if (R.isNonEnglish(latest.text)) flags.push("Original is not in English and has not been translated; only keywords were recognised.");
+    const translation = translations.get(latest.text.trim());
+    if (translation) flags.push("Translated from the original note. Check the source for its exact wording.");
+    else if (R.isNonEnglish(latest.text)) flags.push("Original is not in English and has not been translated; only keywords were recognised.");
 
     let priority: Priority = "fyi";
     if (open) {
@@ -348,6 +351,7 @@ export function buildHandover(request: HandoverRequest): HandoverResult {
     const title = [place, topic === "medical" && danger ? "Medical emergency" : R.TOPIC_LABEL[topic]].filter(Boolean).join(" · ");
     const keywords = R.isNonEnglish(latest.text) ? R.recognisedKeywords(latest.text) : [];
     const body = suspicious ? "A note was logged for review. See the source for its exact wording."
+      : translation ? `[Translated] ${translation}`
       : keywords.length ? `[Keywords: ${keywords.join(", ")}] ${latest.text}` : latest.text;
 
     let action: string | null = null;
@@ -357,7 +361,11 @@ export function buildHandover(request: HandoverRequest): HandoverResult {
     else if (state !== "resolved_earlier" && R.DO_NOT_CHARGE.test(latest.text)) action = "Do not charge; see the source.";
 
     const orderedRefs = [...refs];
-    for (const id of orderedRefs) sources[id] ??= { text: entries.find((e) => e.id === id)!.text };
+    for (const id of orderedRefs) {
+      const { text } = entries.find((e) => e.id === id)!;
+      const translated = translations.get(text.trim());
+      sources[id] ??= translated ? { text, translation: translated } : { text };
+    }
     if (danger) dangerRefs.add(orderedRefs[0]!);
     items.push({ title, text: `${title}: ${body}`, action, priority, state, flags, refs: orderedRefs });
     debug.decisions.push({ refs: orderedRefs, topic, state, priority, reasons });

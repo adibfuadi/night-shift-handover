@@ -101,6 +101,7 @@ Guest names and log text are not logged. Use the source IDs to look them up in t
 | `src/time.ts` | 07:00 cutoff and shift dates in hotel time |
 | `src/prose.ts` | Splits free text into nights and verbatim notes |
 | `src/rules.ts` | Vocabulary for topics, status and rooms |
+| `src/translations.ts` | Reads prepared translations from `data/translations.json` |
 | `src/handover.ts` | Threads, state, priority and flags |
 | `src/build-app.ts` | HTTP routes, errors and logging |
 | `web/` | React page |

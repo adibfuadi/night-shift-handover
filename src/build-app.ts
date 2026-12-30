@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import Fastify, { type FastifyInstance, type FastifyError, type FastifyServerOptions } from "fastify";
 import { buildHandover } from "./handover.ts";
 import { handoverRequestSchema, type HandoverResponse } from "./schema.ts";
+import { readTranslations } from "./translations.ts";
 
 const BODY_LIMIT_BYTES = 1024 * 1024;
 const WEB_DIR = fileURLToPath(new URL("../public", import.meta.url));
@@ -34,6 +35,7 @@ function serveWeb(app: FastifyInstance) {
 }
 
 export function buildApp(logger: FastifyServerOptions["logger"] = true) {
+  const translations = readTranslations();
   const app = Fastify({ logger, bodyLimit: BODY_LIMIT_BYTES, genReqId: () => randomUUID() });
 
   app.setErrorHandler((error: FastifyError, request, reply) => {
@@ -83,7 +85,7 @@ export function buildApp(logger: FastifyServerOptions["logger"] = true) {
       "input accepted",
     );
 
-    const { debug, ...handover } = buildHandover(parsed.data);
+    const { debug, ...handover } = buildHandover(parsed.data, translations);
     request.log.info(
       { stage: "handover", hotelId: hotel.id, morningDate, itemCount: handover.items.length, warnings: handover.warnings.length, ...debug },
       "handover generated",
