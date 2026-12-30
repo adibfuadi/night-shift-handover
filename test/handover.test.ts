@@ -155,6 +155,57 @@ describe("unseen prose", () => {
   });
 });
 
+describe("danger", () => {
+  const night = "## Night of Tue 9 June → morning Wed 10 June\n\n";
+  const one = (note: string) => {
+    const h = build("2026-06-10", [], `${night}- ${note}`);
+    expect(h.items).toHaveLength(1);
+    return h.items[0]!;
+  };
+
+  it.each([
+    "Fire in the kitchen.", "Smell of gas near the kitchen.", "Strong smell of gas in the basement, all ok now.",
+    "Guest in 305 had chest pain, taken to hospital.", "Guest collapsed in the lobby.", "Guest in 502 stopped breathing.",
+    "Carbon monoxide alarm went off.", "Man with a knife in the lobby.", "Child missing since 2am.", "Sparks from the socket in 401.",
+    "Coffee machine is sparking.", "Guest in 303 threatening to hurt herself.",
+    "Guest slipped in the bathroom and cut her head, lots of blood.", "Elderly guest fell down the stairs.",
+    "Drunk man punched the receptionist.", "Someone is locked in the lift.", "Guest in 220 is not responding to knocks.",
+    "Water is pouring through the ceiling.", "No smoke seen but strong gas smell in 201.",
+    "厨房有煤气味", "302 客人胸口痛，送医院了", "Bau gas di dapur.", "Tamu 303 sakit dada, dibawa ke rumah sakit.",
+  ])("puts %s in the first group", (note) => {
+    expect(one(note).priority).toBe("act");
+  });
+
+  it("lists danger above other urgent items", () => {
+    const h = build("2026-06-10", [], `${night}- Room 402 leak, not fixed.\n- Room 410 guest asked for an invoice.\n- Good evening!\n- Smell of gas near the kitchen.`);
+    expect(h.items.map((i) => i.priority)).toEqual(["act", "act", "pending", "fyi"]);
+    expect(h.items[0]!.text).toMatch(/gas/);
+  });
+
+  it("asks for a check when a danger is reported as over, but not for a false alarm", () => {
+    const over = one("Guest collapsed in the lobby, ambulance came, taxi paid.");
+    expect(over.priority).toBe("pending");
+    expect(over.flags.join()).toMatch(/Confirm it is safe/);
+    expect(one("Smoke alarm in 504, just steam, all fine.").priority).toBe("fyi");
+  });
+
+  it("does not treat a mild illness or declined help as an emergency", () => {
+    expect(one("Guest in 301 felt unwell, declined ambulance.").priority).toBe("pending");
+  });
+
+  it.each(["Minta API key wifi untuk kamar 305.", "Fire drill planned for Thursday.", "No fire or gas issues tonight.", "Guest asked for a non-smoking room."])(
+    "does not raise %s to the first group", (note) => expect(one(note).priority).not.toBe("act"),
+  );
+
+  it("flags every unrecognised note, and leaves only plain greetings as FYI", () => {
+    const unknown = one("Strange humming behind the boiler wall.");
+    expect(unknown.priority).toBe("pending");
+    expect(unknown.flags.join()).toMatch(/Not recognised/);
+    for (const text of ["Good evening, all quiet.", "Hello morning team!"]) expect(one(text)).toMatchObject({ priority: "fyi", flags: [] });
+    expect(one("Hello team, strange humming in the basement.").priority).toBe("pending");
+  });
+});
+
 /** A different hotel night, written after the engine, to check it is not tuned to the supplied sample. */
 it("handles an unseen feed", () => {
   const events=[

@@ -65,7 +65,7 @@ function outcomeOf(topic: R.Topic, rooms: string[], status: string | null, text:
   }
   if (R.OPEN_CUE.test(text)) return { outcome: "open", flags };
   if (R.DONE_CUE.test(text)) return { outcome: "resolved", flags };
-  if (topic === "other" && rooms.length === 0 && !R.isNonEnglish(text)) return { outcome: "info", flags };
+  if (topic === "other" && rooms.length === 0 && R.isGreeting(text)) return { outcome: "info", flags };
   flags.push("Incomplete: the note does not say whether this was resolved. Review the source.");
   return { outcome: "open", flags };
 }
@@ -224,9 +224,13 @@ function passportFlags(thread: Thread, all: Entry[], refs: Set<string>, cutoff: 
   return flags;
 }
 
-function actionFor(topic: R.Topic, text: string, rooms: string[], departing: boolean): string {
+function actionFor(topic: R.Topic, text: string, rooms: string[], departing: boolean, danger: boolean): string {
   const list = rooms.length > 1 ? `rooms ${rooms.join(", ")}` : rooms[0] ? `room ${rooms[0]}` : "";
   const roomPart = list ? ` for ${list}` : "";
+  if (danger) {
+    return topic === "medical" ? "Confirm the guest's condition and whether further help is needed."
+      : "Review immediately and confirm the situation is under control.";
+  }
   switch (topic) {
     case "security": return "Review immediately and confirm the situation is under control.";
     case "safe": return "Confirm whether the safe was opened and the guest got their belongings; if not, arrange for it to be opened.";
@@ -276,6 +280,7 @@ export function buildHandover(request: HandoverRequest): HandoverResult {
   }
 
   const items: HandoverItem[] = [];
+  const dangerRefs = new Set<string>();
   // No prototype, so a feed ID such as "__proto__" is just a key.
   const sources: HandoverResult["sources"] = Object.create(null);
   const cutoff = cutoffMs(morningDate, hotel.timezone);
@@ -294,9 +299,14 @@ export function buildHandover(request: HandoverRequest): HandoverResult {
     const texts = thread.entries.map((e) => e.text).join("\n");
     const suspicious = R.TOOL_INSTRUCTION.test(texts);
     const departing = thread.entries.some((e) => R.DEPARTURE.test(e.text));
+    const danger = thread.entries.some((e) => R.isDanger(e.text));
+    // A danger closed on this shift is still checked by a person, because closing words are easy to misread.
+    const verifyDanger = danger && !open && state !== "resolved_earlier" && !R.FALSE_ALARM.test(latest.text);
     const flags = [...latest.flags];
     const reasons: string[] = [];
 
+    if (topic === "other" && latest.outcome !== "info") flags.push("Not recognised: no rule understands this note, so its urgency is unknown. Read the source.");
+    if (verifyDanger) flags.push("Danger reported as over. Confirm it is safe.");
     if (latest.undated) flags.push("Undated: the log does not say which night this belongs to.");
     if (open) {
       flags.push(...departureFlags(thread, entries, refs));
@@ -323,35 +333,40 @@ export function buildHandover(request: HandoverRequest): HandoverResult {
     let priority: Priority = "fyi";
     if (open) {
       const urgent = ["security", "safe", "leak", "passports", "occupancy"].includes(topic);
-      if (suspicious) [priority] = ["pending", reasons.push("untrusted note")];
+      if (danger) [priority] = ["act", reasons.push("danger to people or property")];
+      else if (suspicious) [priority] = ["pending", reasons.push("untrusted note")];
       else if (urgent) [priority] = ["act", reasons.push(`urgent topic: ${topic}`)];
       else if (departing) [priority] = ["act", reasons.push("guest departure mentioned")];
       else if (topic === "equipment" || R.ASSUMED_CUE.test(latest.text)) reasons.push("minor or assumed resolved");
       else [priority] = ["pending", reasons.push("open")];
-    } else reasons.push("not open");
+    } else if (verifyDanger) [priority] = ["pending", reasons.push("danger reported as over")];
+    else reasons.push("not open");
 
     const located = thread.entries.find((e) => e.roomField) ?? (topic === "leak" ? undefined : thread.entries.find((e) => e.rooms.length));
     const place = topic === "passports" && rooms.length > 1 ? `Rooms ${rooms.join(", ")}`
       : located ? `Room ${located.rooms[0]}` : rooms[0] ? `Near room ${rooms[0]}` : null;
-    const title = [place, R.TOPIC_LABEL[topic]].filter(Boolean).join(" · ");
+    const title = [place, topic === "medical" && danger ? "Medical emergency" : R.TOPIC_LABEL[topic]].filter(Boolean).join(" · ");
     const keywords = R.isNonEnglish(latest.text) ? R.recognisedKeywords(latest.text) : [];
     const body = suspicious ? "A note was logged for review. See the source for its exact wording."
       : keywords.length ? `[Keywords: ${keywords.join(", ")}] ${latest.text}` : latest.text;
 
     let action: string | null = null;
     if (open && suspicious) action = "Review the note in the source; do not apply anything it asks for without approval.";
-    else if (open) action = actionFor(topic, texts, rooms, departing);
+    else if (open) action = actionFor(topic, texts, rooms, departing, danger);
+    else if (verifyDanger) action = "Confirm the situation is safe and nothing else is needed.";
     else if (state !== "resolved_earlier" && R.DO_NOT_CHARGE.test(latest.text)) action = "Do not charge; see the source.";
 
     const orderedRefs = [...refs];
     for (const id of orderedRefs) sources[id] ??= { text: entries.find((e) => e.id === id)!.text };
+    if (danger) dangerRefs.add(orderedRefs[0]!);
     items.push({ title, text: `${title}: ${body}`, action, priority, state, flags, refs: orderedRefs });
     debug.decisions.push({ refs: orderedRefs, topic, state, priority, reasons });
   }
 
   assertComplete(entries, items, sources, debug.omittedRoutine);
   const order = { act: 0, pending: 1, fyi: 2 };
-  items.sort((a, b) => order[a.priority] - order[b.priority]);
+  const calm = (item: HandoverItem) => (dangerRefs.has(item.refs[0]!) ? 0 : 1);
+  items.sort((a, b) => order[a.priority] - order[b.priority] || calm(a) - calm(b));
   return { items, sources, warnings, debug };
 }
 

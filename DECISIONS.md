@@ -42,13 +42,14 @@ The cost is real: the service understands only the vocabulary in `src/rules.ts`.
 - **Issues can reopen.** The room 312 no-show charge was settled on one night and disputed on the next, so it is new on 29 May and still open on 30 May.
 - **Finished routine records** from earlier nights, such as a normal check-in, are left out.
 
-**Priority** comes from fixed rules. An open item is Act now if it involves safety, a leak, a locked safe, passport reporting, an occupancy mismatch, or a guest who is leaving. Other open items are Pending, except minor equipment and matters staff assumed were resolved, which are FYI. This split is my judgment and should be checked with real managers.
+**Priority** comes from fixed rules. An open item is Act now if it involves danger to people or the building (fire, gas, violence, a medical emergency), and those come first. It is also Act now for a leak, a locked safe, passport reporting, an occupancy mismatch, or a guest who is leaving. Other open items are Pending, except minor equipment and matters staff assumed were resolved, which are FYI. This split is my judgment and should be checked with real managers.
 
 ## Grounding
 
 - **Item text is the latest source record, quoted.** The service adds only a title, a keyword prefix for non-English notes, templated suggestions and flags. Suggestions are labelled as such.
 - **Nothing gets lost.** Before responding, the service checks that every record is either in an item or listed as omitted, and that every reference has a source. If not, the request fails with `500`.
-- **Unknown notes are shown.** A note that no rule understands appears as Pending, with a flag to review it.
+- **Unknown notes are shown.** A note that no rule understands is never treated as harmless: it is flagged for review and is Pending while open. Only a plain greeting or "all quiet" is FYI without a flag.
+- **Danger is checked in every note,** whatever its subject. A danger reported as over on the latest shift stays Pending until a person confirms it, unless the log calls it a false alarm.
 
 | Problem in the data | What the handover does |
 |---|---|
@@ -63,7 +64,7 @@ The cost is real: the service understands only the vocabulary in `src/rules.ts`.
 
 ## Limits on unseen input
 
-- **Vocabulary:** common hotel terms in English, Chinese and Indonesian/Malay. Unusual wording may get the generic "Note" title, the wrong priority, or stay unlinked to its earlier record. An urgent problem in unfamiliar words would be Pending, not Act now.
+- **Vocabulary:** common hotel terms in English, Chinese and Indonesian/Malay. Unusual wording may get the generic "Note" title, the wrong priority, or stay unlinked to its earlier record. A danger in unfamiliar words would be Pending with a "Not recognised" flag, not Act now. Danger words are matched broadly, so some harmless notes are raised too.
 - **Negation and context:** status is read from key phrases, so complex sentences can be misread.
 - **Language:** non-English notes are not translated. The manager sees the original and recognised keywords.
 - **Log format:** nights are found from headings with a date. Undated notes are shown and flagged.
@@ -79,7 +80,15 @@ I used Claude Code to read the data, plan, write the code and tests, and draft t
 - **Checked against:** a second hotel night that the rules had not been written for, with new rooms and problems.
 - **Ran:** `buildHandover` on that feed and compared each item with the log by hand. It is now the test `handles an unseen feed`, run with `npm test`.
 - **Result:** the claim was wrong. A repaired toilet and a paid deposit stayed open, a stuck lift was only FYI, and "509 minibar" was read as "509 minutes", which lost the room number.
-- **Corrected in:** commit `5a93486`. All 35 tests now pass.
+- **Corrected in:** commit `5a93486`. All 35 tests passed after it.
+
+## Correction after review
+
+Vouch's reviewers sent short danger notes that my tests did not cover. A smell of gas was FYI without a flag, and a guest taken to hospital with chest pain was only Pending.
+
+- **Cause:** a note with no room that matched no rule was treated as harmless information, which contradicted this document. The danger vocabulary was also too narrow, and medical emergencies were never urgent.
+- **Fix:** the rules under Grounding above, with tests in the `danger` group of `test/handover.test.ts`.
+- **Still open:** notes in Mandarin and other languages are not translated. The page shows the original and recognised keywords.
 
 ## Hours 3 to 6
 

@@ -66,8 +66,8 @@ No news is not a resolution. An item stays open until a record closes it.
 
 ### 3.5 Priority
 
-- `act`: open, and involves safety, a leak, a locked safe, passport reporting, an occupancy mismatch or a guest who is leaving.
-- `pending`: any other open issue.
+- `act`: open, and involves danger to people or the building (listed first), a leak, a locked safe, passport reporting, an occupancy mismatch or a guest who is leaving.
+- `pending`: any other open issue, an unrecognised note, or a danger reported as over on the latest shift.
 - `fyi`: resolved, information only, a minor equipment fault, or an issue staff assumed was resolved.
 
 ### 3.6 Grounding
